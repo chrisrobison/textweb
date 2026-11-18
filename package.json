@@ -1,6 +1,6 @@
 {
   "name": "textweb",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "description": "A text-grid web renderer for AI agents — see the web without screenshots",
   "main": "src/browser.js",
   "bin": {
@@ -11,15 +11,17 @@
     "start": "node src/cli.js",
     "serve": "node src/server.js",
     "test": "npm run test:offline && node test/test-live.js",
-    "test:offline": "node test/layout-compression.js && node test/hybrid-legend.js && node test/modal-isolation.js && node test/diff-snapshots.js && node test/output-modes.js && node test/test-form.js && node test/test-ats-e2e.js",
+    "test:offline": "node test/layout-compression.js && node test/hybrid-legend.js && node test/modal-isolation.js && node test/diff-snapshots.js && node test/output-modes.js && node test/server-security.js && node test/test-form.js && node test/test-ats-e2e.js",
     "test:layout": "node test/layout-compression.js",
     "test:legend": "node test/hybrid-legend.js",
     "test:modal": "node test/modal-isolation.js",
     "test:diff": "node test/diff-snapshots.js",
     "test:output": "node test/output-modes.js",
+    "test:security": "node test/server-security.js",
     "test:form": "node test/test-form.js",
     "test:live": "node test/test-live.js",
-    "test:ats": "node test/test-ats-e2e.js"
+    "test:ats": "node test/test-ats-e2e.js",
+    "prepublishOnly": "npm run test:offline"
   },
   "files": [
     "src/",
@@ -27,8 +29,12 @@
     "tools/",
     "logo.svg",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
+  "engines": {
+    "node": ">=20"
+  },
   "keywords": [
     "ai",
     "agent",
@@ -44,6 +50,10 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/chrisrobison/textweb.git"
+  },
+  "homepage": "https://textweb.net",
+  "bugs": {
+    "url": "https://github.com/chrisrobison/textweb/issues"
   },
   "dependencies": {
     "playwright": "^1.50.0"

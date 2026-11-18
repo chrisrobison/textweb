@@ -641,26 +641,35 @@ textweb> type 7 search query
 textweb> scroll down
 textweb> refs</span>
 
+<span class="comment"># Default: compact grid + a short [ref] legend (href, aria-label, value…)</span>
+<span class="prompt">$ </span>textweb https://example.com
+
+<span class="comment"># Only what changed since the last snapshot (interactive mode)</span>
+<span class="prompt">$ </span>textweb --interactive --diff https://github.com
+
+<span class="comment"># Legacy bare grid, or strict proportional layout</span>
+<span class="prompt">$ </span>textweb --output grid --no-compact-grid https://example.com
+
 <span class="comment"># JSON output for piping to agents</span>
 <span class="prompt">$ </span>textweb --json https://example.com
 
-<span class="comment"># Custom grid size</span>
-<span class="prompt">$ </span>textweb --cols 80 --rows 24 https://example.com</div>
+<span class="comment"># Custom grid width</span>
+<span class="prompt">$ </span>textweb --cols 80 https://example.com</div>
 
-    <div class="code-block" id="tab-api"><span class="comment"># Start the server</span>
-<span class="prompt">$ </span>textweb --serve 3000
+    <div class="code-block" id="tab-api"><span class="comment"># Start the server (loopback only; add --token to require auth)</span>
+<span class="prompt">$ </span>textweb --serve --port 3000
 
 <span class="comment"># Navigate to a page</span>
-<span class="prompt">$ </span>curl -X POST http://localhost:3000/navigate \
+<span class="prompt">$ </span>curl -X POST http://127.0.0.1:3000/navigate \
   -H <span class="string">'Content-Type: application/json'</span> \
   -d <span class="string">'{"url": "https://example.com"}'</span>
 
 <span class="comment"># Click an element</span>
-<span class="prompt">$ </span>curl -X POST http://localhost:3000/click \
+<span class="prompt">$ </span>curl -X POST http://127.0.0.1:3000/click \
   -d <span class="string">'{"ref": 3}'</span>
 
 <span class="comment"># Type into an input</span>
-<span class="prompt">$ </span>curl -X POST http://localhost:3000/type \
+<span class="prompt">$ </span>curl -X POST http://127.0.0.1:3000/type \
   -d <span class="string">'{"ref": 7, "text": "hello world"}'</span></div>
 
     <div class="code-block" id="tab-node"><span class="keyword">const</span> { AgentBrowser } = <span class="fn">require</span>(<span class="string">'textweb'</span>);
@@ -703,6 +712,32 @@ console.<span class="fn">log</span>(elements);   <span class="comment">// { 0: {
   </section>
 
   <!-- Use Cases -->
+  <section class="use-cases" id="whats-new">
+    <h2>New in 0.3</h2>
+    <div class="cases-grid">
+      <div class="case-card">
+        <div class="case-icon">🗜️</div>
+        <h3>Compact by default</h3>
+        <p>Empty gutters and blank rows collapse, and a short <code>[ref]</code> legend carries hrefs, labels and values — typically 15–50% fewer tokens, with alignment preserved.</p>
+      </div>
+      <div class="case-card">
+        <div class="case-icon">🪟</div>
+        <h3>Modal isolation</h3>
+        <p>An open dialog is rendered on its own; refs behind it are suppressed so an agent can't click what a user couldn't.</p>
+      </div>
+      <div class="case-card">
+        <div class="case-icon">🔁</div>
+        <h3>Diff snapshots</h3>
+        <p>After the first look, get only what changed — with stable refs — and an automatic full snapshot when a diff wouldn't help.</p>
+      </div>
+      <div class="case-card">
+        <div class="case-icon">🔒</div>
+        <h3>Safer HTTP server</h3>
+        <p>Loopback-only, no wildcard CORS, http(s)-only navigation, uploads confined to a directory you choose, optional bearer token.</p>
+      </div>
+    </div>
+  </section>
+
   <section class="use-cases">
     <h2>Built For</h2>
     <div class="cases-grid">

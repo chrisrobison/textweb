@@ -19,14 +19,16 @@ Instead of taking expensive screenshots and piping them through vision models, T
 
 ```bash
 npm install -g textweb
-npx playwright install chromium
+npx playwright install chromium   # one-time; the CLI offers to do this for you
 ```
+
+Requires **Node.js 20+** (a Playwright requirement). The MCP server installs Chromium automatically on first use; set `TEXTWEB_SKIP_BROWSER_INSTALL=1` to forbid that.
 
 ```bash
 # Render any page
 textweb https://news.ycombinator.com
 
-# Explicitly request grid mode (same as default)
+# Bare grid with the legacy element list (the pre-0.3 default)
 textweb --output grid https://news.ycombinator.com
 
 # Semantic JSON output for agent workflows
@@ -101,11 +103,13 @@ npx textweb-mcp
 
 Then just ask: *"Go to hacker news and find posts about AI"* — the agent uses text grids instead of screenshots.
 
-**New (v0.2.1-style MCP capabilities):**
+**MCP capabilities:**
 - `session_id` on every tool call for isolated parallel workflows
 - `textweb_storage_save` / `textweb_storage_load` for persistent auth/session state
 - `textweb_wait_for` for multi-step async UI transitions
 - `textweb_assert_field` for flow guards before submit
+
+**First run:** the server answers the MCP handshake immediately and, if Chromium is missing, downloads it on the first tool call (progress goes to stderr; this can take a minute). If that fails the tool returns an error with the fix — the server keeps running.
 
 ### 🛠️ OpenAI / Anthropic Function Calling
 
@@ -140,7 +144,7 @@ response = openai.chat.completions.create(
 ```python
 from tools.langchain import get_textweb_tools
 
-# Start the server first: textweb --serve 3000
+# Start the server first: textweb --serve --port 3000
 tools = get_textweb_tools(base_url="http://localhost:3000")
 
 # Use with any LangChain agent
@@ -154,7 +158,7 @@ agent.run("Find the top story on Hacker News")
 ```python
 from tools.crewai import TextWebBrowseTool, TextWebClickTool, TextWebTypeTool
 
-# Start the server first: textweb --serve 3000
+# Start the server first: textweb --serve --port 3000
 researcher = Agent(
     role="Web Researcher",
     tools=[TextWebBrowseTool(), TextWebClickTool(), TextWebTypeTool()],
@@ -165,19 +169,35 @@ researcher = Agent(
 ### 🌐 HTTP API
 
 ```bash
-# Start the server
-textweb --serve 3000
+# Start the server (binds 127.0.0.1 only)
+textweb --serve --port 3000
 
 # Navigate
-curl -X POST http://localhost:3000/navigate \
+curl -X POST http://127.0.0.1:3000/navigate \
   -H 'Content-Type: application/json' \
   -d '{"url": "https://example.com"}'
 
 # Click, type, scroll
-curl -X POST http://localhost:3000/click -d '{"ref": 3}'
-curl -X POST http://localhost:3000/type -d '{"ref": 7, "text": "hello"}'
-curl -X POST http://localhost:3000/scroll -d '{"direction": "down"}'
+curl -X POST http://127.0.0.1:3000/click -d '{"ref": 3}'
+curl -X POST http://127.0.0.1:3000/type -d '{"ref": 7, "text": "hello"}'
+curl -X POST http://127.0.0.1:3000/scroll -d '{"direction": "down"}'
 ```
+
+**The server is locked down by default.** It drives a real browser, so anyone who can reach it can browse as you:
+
+| Default | Relax with |
+|---|---|
+| Listens on `127.0.0.1` only | `--host <addr>` (warns if combined with no token) |
+| Requests with a foreign `Host` header are refused (DNS-rebinding defence) | — |
+| Cross-origin browser requests are refused; no CORS headers | `--cors-origin <origin>` (repeatable, exact match) |
+| No authentication | `--token <secret>` or `TEXTWEB_TOKEN` → `Authorization: Bearer <secret>` |
+| `/navigate` accepts `http:` and `https:` only | `--allow-file-urls` |
+| `/upload` disabled | `--upload-dir <dir>`; paths are resolved inside `<dir>` (no `..`, no symlink escapes) |
+| Request bodies capped at 1 MiB | — |
+
+Chromium's own sandbox stays **on**. It is switched off only when running as root (Chromium cannot start otherwise — typical in containers) or when you ask: `new AgentBrowser({ noSandbox: true })` / `TEXTWEB_NO_SANDBOX=1`.
+
+> The server does not follow redirects defensively: a public URL that redirects to an internal address will be fetched. Run it where the browser cannot reach anything you would not want a web page to reach.
 
 ### 📦 Node.js Library
 
@@ -393,6 +413,7 @@ npm run test:legend   # compact-hybrid output + legend (CLI, MCP, HTTP)
 npm run test:modal    # modal isolation + occlusion
 npm run test:diff     # diff snapshots + stable refs
 npm run test:output   # CLI output modes and flags
+npm run test:security # HTTP hardening, sandbox flag, first-run / missing-Chromium behaviour
 npm run test:form     # form fixture
 npm run test:ats      # ATS multi-step fixture
 npm run test:live     # example.com, HN, Wikipedia (network)
