@@ -4,8 +4,43 @@
 
 const http = require('http');
 const url = require('url');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const { AgentBrowser } = require('./browser');
 const { buildSnapshotPayload } = require('./output');
+
+const DEFAULT_HOST = '127.0.0.1';
+const MAX_BODY_BYTES = 1024 * 1024; // 1 MiB — request bodies are small JSON commands
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+/** Strip the port from a Host header value ("localhost:3000" -> "localhost"). */
+function hostnameOf(hostHeader) {
+  if (!hostHeader) return '';
+  const h = String(hostHeader).trim().toLowerCase();
+  if (h.startsWith('[')) return h.slice(0, h.indexOf(']') + 1); // [::1]:3000
+  return h.split(':')[0];
+}
+
+function safeEqual(a, b) {
+  const ab = Buffer.from(String(a));
+  const bb = Buffer.from(String(b));
+  return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
+}
+
+/**
+ * Is `file` inside `dir`? Both are resolved through realpath so symlinks and
+ * ".." segments cannot be used to escape.
+ */
+function isInside(dir, file) {
+  try {
+    const root = fs.realpathSync(dir);
+    const real = fs.realpathSync(file);
+    return real === root || real.startsWith(root + path.sep);
+  } catch {
+    return false;
+  }
+}
 
 class TextWebServer {
   constructor(options = {}) {
@@ -16,6 +51,20 @@ class TextWebServer {
       compactGrid: options.compactGrid !== false,
       isolateModals: options.isolateModals !== false,
       ...options
+    };
+
+    // ── Security posture ────────────────────────────────────────────────
+    // Secure by default: loopback only, no CORS, http(s) navigation only,
+    // no file uploads from the server's filesystem unless a directory is
+    // explicitly allowed. Each can be relaxed deliberately.
+    this.security = {
+      host: options.host || DEFAULT_HOST,
+      // Origins allowed to call the API from a browser (exact match).
+      corsOrigins: [].concat(options.corsOrigin || []).filter(Boolean),
+      // Optional bearer token for every request.
+      token: options.token || null,
+      allowFileUrls: options.allowFileUrls === true,
+      uploadDir: options.uploadDir ? path.resolve(options.uploadDir) : null,
     };
     
     this.browser = null;
@@ -81,7 +130,14 @@ class TextWebServer {
   parseBody(req) {
     return new Promise((resolve, reject) => {
       let body = '';
+      let size = 0;
       req.on('data', chunk => {
+        size += chunk.length;
+        if (size > MAX_BODY_BYTES) {
+          reject(new Error('Request body too large'));
+          req.destroy();
+          return;
+        }
         body += chunk.toString();
       });
       req.on('end', () => {
@@ -101,9 +157,7 @@ class TextWebServer {
   sendJSON(res, data, status = 200) {
     res.writeHead(status, {
       'Content-Type': 'application/json',
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type'
+      ...this.corsHeaders(res.req)
     });
     
     // Convert Map to Object for JSON serialization
@@ -126,15 +180,95 @@ class TextWebServer {
   }
 
   /**
+   * CORS headers. Only emitted for an Origin that was explicitly allowed via
+   * `corsOrigin`; there is no wildcard.
+   */
+  corsHeaders(req) {
+    const origin = req && req.headers && req.headers.origin;
+    if (!origin || !this.security.corsOrigins.includes(origin)) return {};
+    return {
+      'Access-Control-Allow-Origin': origin,
+      'Vary': 'Origin',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+    };
+  }
+
+  /**
    * Handle CORS preflight requests
    */
-  handleOptions(res) {
-    res.writeHead(200, {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type'
-    });
+  handleOptions(req, res) {
+    res.writeHead(204, this.corsHeaders(req));
     res.end();
+  }
+
+  /**
+   * Gate every request before routing. Returns an error string (and sets
+   * `status`) when the request must be refused, or null to proceed.
+   *
+   *  - Host check (loopback binds only): defeats DNS-rebinding, where a
+   *    hostile page resolves its own name to 127.0.0.1.
+   *  - Origin check: a browser always sends Origin on cross-site POSTs, so a
+   *    page the user happens to visit cannot drive this server (CSRF).
+   *  - Bearer token, when configured.
+   */
+  authorize(req) {
+    const { host, corsOrigins, token } = this.security;
+
+    if (LOOPBACK_HOSTS.has(host) && !LOOPBACK_HOSTS.has(hostnameOf(req.headers.host))) {
+      return { status: 403, message: 'Forbidden: unexpected Host header' };
+    }
+
+    const origin = req.headers.origin;
+    if (origin && !corsOrigins.includes(origin)) {
+      return { status: 403, message: 'Forbidden: cross-origin request not allowed' };
+    }
+
+    if (token) {
+      const m = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
+      if (!m || !safeEqual(m[1], token)) {
+        return { status: 401, message: 'Unauthorized: valid bearer token required' };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Validate a URL passed to /navigate. Only http(s) by default — file://,
+   * data:, javascript: etc. would expose the host filesystem or run script.
+   */
+  checkNavigateUrl(raw) {
+    let parsed;
+    try {
+      parsed = new URL(String(raw));
+    } catch {
+      return 'Invalid URL';
+    }
+    const ok = parsed.protocol === 'http:' || parsed.protocol === 'https:' ||
+      (this.security.allowFileUrls && parsed.protocol === 'file:');
+    return ok ? null : `URL scheme "${parsed.protocol}" is not allowed (http and https only)`;
+  }
+
+  /**
+   * Resolve upload paths against the configured upload directory. Returns
+   * { paths } or { error }.
+   */
+  resolveUploadPaths(input) {
+    const dir = this.security.uploadDir;
+    if (!dir) {
+      return { error: 'File upload is disabled. Start the server with --upload-dir <dir> to allow uploads from that directory.' };
+    }
+    const list = Array.isArray(input) ? input : [input];
+    const paths = [];
+    for (const p of list) {
+      if (typeof p !== 'string' || !p) return { error: 'Each upload path must be a non-empty string' };
+      const abs = path.resolve(dir, p);
+      if (!isInside(dir, abs)) {
+        return { error: `Upload path is outside the allowed upload directory: ${p}` };
+      }
+      paths.push(abs);
+    }
+    return { paths };
   }
 
   /**
@@ -145,9 +279,14 @@ class TextWebServer {
     const method = req.method;
     req.parsedQuery = query || {};
 
+    const denied = this.authorize(req);
+    if (denied) {
+      return this.sendError(res, denied.message, denied.status);
+    }
+
     // Handle CORS preflight
     if (method === 'OPTIONS') {
-      return this.handleOptions(res);
+      return this.handleOptions(req, res);
     }
 
     try {
@@ -229,6 +368,8 @@ class TextWebServer {
       this.sendError(res, `Method ${method} not allowed for ${pathname}`, 405);
       
     } catch (error) {
+      if (error.message === 'Invalid JSON') return this.sendError(res, error.message, 400);
+      if (error.message === 'Request body too large') return this.sendError(res, error.message, 413);
       console.error('Request error:', error);
       this.sendError(res, error.message, 500);
     }
@@ -255,6 +396,10 @@ class TextWebServer {
     
     if (!body.url) {
       return this.sendError(res, 'URL is required');
+    }
+    const urlProblem = this.checkNavigateUrl(body.url);
+    if (urlProblem) {
+      return this.sendError(res, urlProblem, 400);
     }
     
     await this.initBrowser();
@@ -392,7 +537,12 @@ class TextWebServer {
       return this.sendError(res, 'Browser not initialized. Navigate to a page first.');
     }
     
-    const result = await this.browser.upload(body.ref, filePaths, snap);
+    const resolved = this.resolveUploadPaths(filePaths);
+    if (resolved.error) {
+      return this.sendError(res, resolved.error, 403);
+    }
+    
+    const result = await this.browser.upload(body.ref, resolved.paths, snap);
     
     this.sendJSON(res, {
       success: true,
@@ -485,7 +635,7 @@ class TextWebServer {
     
     res.writeHead(200, {
       'Content-Type': 'image/png',
-      'Access-Control-Allow-Origin': '*'
+      ...this.corsHeaders(req)
     });
     res.end(screenshot);
   }
@@ -520,4 +670,4 @@ function createServer(options = {}) {
   });
 }
 
-module.exports = { createServer, TextWebServer };
+module.exports = { createServer, TextWebServer, DEFAULT_HOST };

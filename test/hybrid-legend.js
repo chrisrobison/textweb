@@ -283,7 +283,7 @@ function postJSON(port, pathname, payload) {
 
 async function testHttp() {
   console.log('\n[http] responses stay backward compatible and gain `legend`');
-  const server = createServer({});
+  const server = createServer({ allowFileUrls: true }); // fixtures are file:// URLs
   await new Promise((r) => server.listen(0, r));
   const port = server.address().port;
   try {

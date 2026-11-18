@@ -87,11 +87,12 @@ async function testExampleCom() {
   try {
     const result = await browser.navigate('https://example.com');
 
-    assertIncludes(result.view, 'EXAMPLE DOMAIN', 'renders title (uppercase heading)');
+    // Third-party page: assert only on what has stayed stable (the page was
+    // redesigned once already — it lost its <h1> and "More information" link).
     assertIncludes(result.view, 'documentation', 'renders body text');
 
     const refs = Object.keys(result.elements);
-    assert(refs.length >= 1, 'detects the "More information" link');
+    assert(refs.length >= 1, 'detects the link');
 
     // The one link should be to iana.org
     const link = result.elements[refs.find(r => result.elements[r].tag === 'a')];

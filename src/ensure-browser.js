@@ -7,10 +7,20 @@
  * in an interactive terminal, offers to install it automatically.
  *
  * All output goes to stderr so it never pollutes stdout-based protocols
- * (e.g. the MCP JSON-RPC transport).
+ * (e.g. the MCP JSON-RPC transport) — including the installer's own output,
+ * which is redirected to stderr.
+ *
+ * Options:
+ *   autoInstall    Install without prompting when there is no TTY (used by the
+ *                  MCP server, which has no one to ask). Set
+ *                  TEXTWEB_SKIP_BROWSER_INSTALL=1 to forbid this.
+ *   exitOnFailure  true (default): print a message and process.exit(1).
+ *                  false: throw an Error instead (for servers that should stay
+ *                  up and report the problem to their client).
  */
 
 const fs = require('fs');
+const path = require('path');
 const { spawnSync } = require('child_process');
 const readline = require('readline');
 
@@ -38,50 +48,77 @@ function isInstalled() {
   }
 }
 
-function install() {
-  // Prefer the local playwright CLI (bundled with the dep) over npx
-  let cliPath = null;
+/**
+ * Locate the playwright CLI that belongs to the *installed* playwright, so the
+ * browser revision we download is the one `chromium.launch()` will look for.
+ *
+ * `require.resolve('playwright/cli.js')` is blocked by the package's "exports"
+ * map, and the old fallback (plain `npx playwright`) fetched whatever version
+ * was newest on npm — a different Chromium revision than the one installed —
+ * so a "successful" install still left launch() failing. Resolve via the
+ * exported main entry instead (cli.js sits next to it).
+ */
+function findPlaywrightCli() {
   try {
-    cliPath = require.resolve('playwright/cli.js');
-  } catch { /* fall through to npx */ }
+    const cli = path.join(path.dirname(require.resolve('playwright')), 'cli.js');
+    if (fs.existsSync(cli)) return { cli, version: require(path.join(path.dirname(cli), 'package.json')).version };
+  } catch { /* fall through */ }
+  return null;
+}
 
-  const result = cliPath
-    ? spawnSync(process.execPath, [cliPath, 'install', 'chromium'], { stdio: 'inherit' })
-    : spawnSync('npx', ['playwright', 'install', 'chromium'], { stdio: 'inherit', shell: true });
+function install() {
+  const found = findPlaywrightCli();
+  // stdin ignored; stdout AND stderr both go to our stderr (fd 2) so the
+  // installer can never write into an MCP stdout stream.
+  const stdio = ['ignore', 2, 2];
+  const result = found
+    ? spawnSync(process.execPath, [found.cli, 'install', 'chromium'], { stdio })
+    : spawnSync('npx', ['--yes', 'playwright', 'install', 'chromium'], { stdio, shell: true });
 
   return result.status === 0;
 }
 
-async function ensureBrowser() {
+async function ensureBrowser(options = {}) {
+  const exitOnFailure = options.exitOnFailure !== false;
+  const fail = (message) => {
+    if (exitOnFailure) process.exit(1);
+    throw new Error(message);
+  };
+  const MANUAL = 'Run:  npx playwright install chromium';
+
   if (isInstalled()) return;
 
   log('');
   log('⚠  Playwright Chromium is not installed — textweb needs it to browse the web.');
 
-  if (process.stdin.isTTY) {
+  const skip = process.env.TEXTWEB_SKIP_BROWSER_INSTALL === '1';
+
+  if (process.stdin.isTTY && !options.autoInstall) {
     const answer = await ask('   Install it now? (Y/n) ');
     if (answer.toLowerCase() === 'n') {
       log('');
-      log('   Run manually:  npx playwright install chromium');
+      log('   ' + MANUAL);
       log('');
-      process.exit(1);
+      return fail(`Chromium is not installed. ${MANUAL}`);
     }
+  } else if (options.autoInstall && !skip) {
+    log('   Installing automatically (set TEXTWEB_SKIP_BROWSER_INSTALL=1 to disable).');
   } else {
     log('');
-    log('   Run:  npx playwright install chromium');
+    log('   ' + MANUAL);
     log('');
-    process.exit(1);
+    return fail(`Chromium is not installed. ${MANUAL}`);
   }
 
   log('');
-  log('   Installing Chromium — this takes ~30 seconds the first time…');
+  log('   Installing Chromium — this can take a minute the first time…');
   log('');
 
   if (!install()) {
     log('');
-    log('   Installation failed. Run manually:  npx playwright install chromium');
+    log('   Installation failed. ' + MANUAL);
     log('');
-    process.exit(1);
+    return fail(`Chromium installation failed. ${MANUAL}`);
   }
 
   log('');
@@ -89,4 +126,4 @@ async function ensureBrowser() {
   log('');
 }
 
-module.exports = { ensureBrowser };
+module.exports = { ensureBrowser, findPlaywrightCli };

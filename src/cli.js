@@ -25,6 +25,11 @@ function parseArgs() {
     serve: false,
     cols: 100,
     port: 3000,
+    host: '127.0.0.1',
+    corsOrigin: [],
+    token: process.env.TEXTWEB_TOKEN || null,
+    allowFileUrls: false,
+    uploadDir: null,
     help: false
   };
 
@@ -109,6 +114,26 @@ function parseArgs() {
         options.port = parseInt(args[++i]) || 3000;
         break;
         
+      case '--host':
+        options.host = args[++i] || '127.0.0.1';
+        break;
+
+      case '--cors-origin':
+        options.corsOrigin.push(args[++i]);
+        break;
+
+      case '--token':
+        options.token = args[++i] || null;
+        break;
+
+      case '--allow-file-urls':
+        options.allowFileUrls = true;
+        break;
+
+      case '--upload-dir':
+        options.uploadDir = args[++i] || null;
+        break;
+
       case '--help':
       case '-h':
         options.help = true;
@@ -151,6 +176,13 @@ OPTIONS:
   --diff                             Show only what changed since the previous snapshot
                                      (interactive mode; the first render is always full)
   --serve, -s                        Start HTTP server
+
+SERVER OPTIONS (with --serve; secure by default):
+  --host <addr>                      Interface to bind (default: 127.0.0.1, loopback only)
+  --token <secret>                   Require "Authorization: Bearer <secret>" (or set TEXTWEB_TOKEN)
+  --cors-origin <origin>             Allow this browser origin (repeatable; no CORS by default)
+  --allow-file-urls                  Permit file:// URLs in /navigate (http/https only by default)
+  --upload-dir <dir>                 Allow /upload from files inside <dir> (uploads disabled by default)
   --help, -h                         Show this help message
 
 EXAMPLES:
@@ -161,6 +193,7 @@ EXAMPLES:
   textweb --output hybrid --cols 120 https://news.ycombinator.com
   textweb --json --cols 120 https://news.ycombinator.com
   textweb --serve --port 8080
+  textweb --serve --host 0.0.0.0 --token "$SECRET" --upload-dir ./uploads
 
 INTERACTIVE COMMANDS:
   click <ref>                        Click element by reference number
@@ -453,17 +486,27 @@ Interactive Commands:
 
 // Start HTTP server
 async function serve(options) {
-  console.log(`Starting TextWeb HTTP server on port ${options.port}...`);
+  console.log(`Starting TextWeb HTTP server on ${options.host}:${options.port}...`);
+
+  const loopback = ['127.0.0.1', 'localhost', '::1'].includes(options.host);
+  if (!loopback && !options.token) {
+    console.error('WARNING: listening on a non-loopback address with no --token. Anyone who can reach this port can drive the browser.');
+  }
   
   const server = createServer({
     cols: options.cols,
     compactGrid: options.compactGrid,
     gutterWidth: options.gutterWidth,
     isolateModals: options.isolateModals,
+    host: options.host,
+    token: options.token,
+    corsOrigin: options.corsOrigin,
+    allowFileUrls: options.allowFileUrls,
+    uploadDir: options.uploadDir,
   });
   
-  server.listen(options.port, () => {
-    console.log(`TextWeb server running at http://localhost:${options.port}`);
+  server.listen(options.port, options.host, () => {
+    console.log(`TextWeb server running at http://${options.host === '::1' ? '[::1]' : options.host}:${options.port}`);
     console.log(`\nAPI Endpoints:`);
     console.log(`  POST /navigate   - Navigate to URL`);
     console.log(`  POST /click      - Click element`);

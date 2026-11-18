@@ -14,9 +14,11 @@ const { AgentBrowser } = require('../src/browser');
 const { ensureBrowser } = require('../src/ensure-browser');
 const { formatSnapshotText } = require('../src/output');
 
+// Single source of truth for the version: package.json (it used to be
+// hard-coded here and drifted from the published version).
 const SERVER_INFO = {
   name: 'textweb',
-  version: '0.2.2',
+  version: require('../package.json').version,
 };
 
 const SESSION_NOTE = 'Optional session_id to isolate state across flows. Defaults to "default".';
@@ -251,11 +253,25 @@ function resolveSessionId(args = {}) {
   return (args.session_id || 'default').trim() || 'default';
 }
 
+// Memoised so concurrent first calls share one install; cleared on failure so
+// a later call can retry (e.g. after the user fixed their network).
+let browserReady = null;
+function ensureChromium() {
+  if (!browserReady) {
+    browserReady = ensureBrowser({ autoInstall: true, exitOnFailure: false }).catch((err) => {
+      browserReady = null;
+      throw err;
+    });
+  }
+  return browserReady;
+}
+
 async function getBrowser(args = {}) {
   const sessionId = resolveSessionId(args);
   let browser = sessions.get(sessionId);
 
   if (!browser) {
+    await ensureChromium();
     browser = new AgentBrowser({
       cols: args.cols || 120,
       compactGrid: args.compact_grid,
@@ -510,7 +526,8 @@ function main() {
   });
 }
 
-ensureBrowser().then(main).catch((err) => {
-  process.stderr.write(`Fatal: ${err.message}\n`);
-  process.exit(1);
-});
+// Start answering immediately. Chromium is verified (and, if missing,
+// installed) lazily on the first tool call — see getBrowser(). Blocking the
+// handshake on a ~minute-long download made clients time out and report the
+// server as crashed.
+main();

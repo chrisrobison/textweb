@@ -277,7 +277,7 @@ function request(port, method, pathname, payload) {
 
 async function testHttpDiff() {
   console.log('\n[http] diff:true over the REST API');
-  const server = createServer({});
+  const server = createServer({ allowFileUrls: true }); // fixtures are file:// URLs
   await new Promise((r) => server.listen(0, r));
   const port = server.address().port;
   try {

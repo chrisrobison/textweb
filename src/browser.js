@@ -12,6 +12,38 @@ const { computeDiff, createRefAllocator, samePage } = require('./diff');
 const { formatLegend } = require('./legend');
 const { DEFAULT_GUTTER_WIDTH } = require('./grid-layout');
 
+/**
+ * Turn Playwright's "Executable doesn't exist" launch failure into an
+ * actionable message. Library users never pass through ensureBrowser(), so
+ * this is where they learn that Chromium has to be installed.
+ */
+function explainLaunchError(err) {
+  const msg = String((err && err.message) || err);
+  const firstLine = msg.split('\n').find((l) => l.trim()) || msg;
+  if (/Executable doesn't exist/i.test(msg)) {
+    const e = new Error(
+      "Playwright's Chromium is not installed (or is the wrong revision for the installed playwright).\n" +
+      '  Fix:  npx playwright install chromium\n' +
+      '  Or call require("textweb/src/ensure-browser").ensureBrowser({ autoInstall: true }) before launching.\n' +
+      `  (${firstLine})`
+    );
+    e.code = 'TEXTWEB_BROWSER_MISSING';
+    e.cause = err;
+    return e;
+  }
+  if (/missing dependencies|install-deps/i.test(msg)) {
+    const e = new Error(
+      'Chromium is installed but the system is missing libraries it needs.\n' +
+      '  Fix:  sudo npx playwright install-deps chromium\n' +
+      `  (${firstLine})`
+    );
+    e.code = 'TEXTWEB_BROWSER_DEPS';
+    e.cause = err;
+    return e;
+  }
+  return err;
+}
+
 class AgentBrowser {
   constructor(options = {}) {
     this.cols = options.cols || 120;
@@ -21,6 +53,7 @@ class AgentBrowser {
     this.page = null;
     this.lastResult = null;
     this.headless = options.headless !== false;
+    this.noSandbox = options.noSandbox; // undefined = auto (see _launchArgs)
     this.charH = 16; // default, updated after first render
     // Layout/render options (each can be overridden per snapshot call)
     this.compactGrid = options.compactGrid !== false;
@@ -68,12 +101,30 @@ class AgentBrowser {
     this.page.setDefaultTimeout(this.defaultTimeout);
   }
 
+  /**
+   * Chromium's sandbox is a real security boundary, so it stays ON unless
+   * turned off deliberately: `noSandbox: true`, TEXTWEB_NO_SANDBOX=1, or —
+   * because Chromium cannot start otherwise — when running as root (typical
+   * in containers).
+   */
+  _launchArgs() {
+    const env = process.env.TEXTWEB_NO_SANDBOX;
+    const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
+    let noSandbox = this.noSandbox;
+    if (noSandbox === undefined) noSandbox = env === '1' || env === 'true' ? true : (env === '0' || env === 'false' ? false : isRoot);
+    return noSandbox ? ['--no-sandbox', '--disable-setuid-sandbox'] : [];
+  }
+
   async launch(options = {}) {
     if (!this.browser) {
-      this.browser = await chromium.launch({
-        headless: this.headless,
-        args: ['--no-sandbox', '--disable-setuid-sandbox'],
-      });
+      try {
+        this.browser = await chromium.launch({
+          headless: this.headless,
+          args: this._launchArgs(),
+        });
+      } catch (err) {
+        throw explainLaunchError(err);
+      }
     }
 
     if (!this.context) {
