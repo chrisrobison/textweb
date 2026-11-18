@@ -7,6 +7,7 @@
 const { AgentBrowser } = require('./browser');
 const { createServer } = require('./server');
 const { ensureBrowser } = require('./ensure-browser');
+const { DEFAULT_OUTPUT_MODE, OUTPUT_MODES, normalizeOutputMode, formatSnapshotText } = require('./output');
 const readline = require('readline');
 
 // Parse command line arguments
@@ -16,7 +17,11 @@ function parseArgs() {
     url: null,
     interactive: false,
     json: false,
-    output: 'grid',
+    output: DEFAULT_OUTPUT_MODE,
+    compactGrid: true,
+    gutterWidth: 2,
+    isolateModals: true,
+    diff: false,
     serve: false,
     cols: 100,
     port: 3000,
@@ -40,17 +45,48 @@ function parseArgs() {
 
       case '--output':
       case '-o': {
-        const value = (args[++i] || '').toLowerCase();
-        if (['grid', 'semantic', 'hybrid', 'json'].includes(value)) {
+        const value = normalizeOutputMode(args[++i]);
+        if (value) {
           options.output = value;
           options.json = value === 'json';
         } else {
           options.help = true;
-          options.error = `Invalid --output value "${value}". Expected one of: grid, semantic, hybrid, json`;
+          options.error = `Invalid --output value. Expected one of: ${OUTPUT_MODES.join(', ')}`;
         }
         break;
       }
-        
+
+      case '--compact-grid':
+        options.compactGrid = true;
+        break;
+
+      case '--no-compact-grid':
+        options.compactGrid = false;
+        break;
+
+      case '--gutter': {
+        const n = parseInt(args[++i], 10);
+        if (Number.isFinite(n) && n >= 0) {
+          options.gutterWidth = n;
+        } else {
+          options.help = true;
+          options.error = '--gutter expects a non-negative integer';
+        }
+        break;
+      }
+
+      case '--isolate-modals':
+        options.isolateModals = true;
+        break;
+
+      case '--no-isolate-modals':
+        options.isolateModals = false;
+        break;
+
+      case '--diff':
+        options.diff = true;
+        break;
+
       case '--serve':
       case '-s':
         options.serve = true;
@@ -98,7 +134,7 @@ USAGE:
   textweb <url>                    Render page and print to console
   textweb --interactive <url>      Start interactive REPL mode
   textweb --json <url>             Output as JSON (legacy: view + elements + meta)
-  textweb --output <mode> <url>    Choose output mode (grid|semantic|hybrid|json)
+  textweb --output <mode> <url>    Choose output mode (compact-hybrid|grid|semantic|hybrid|json)
   textweb --serve                  Start HTTP API server
 
 OPTIONS:
@@ -107,7 +143,13 @@ OPTIONS:
   --port, -p <number>                Server port (default: 3000)
   --interactive, -i                  Interactive REPL mode
   --json, -j                         JSON output format
-  --output, -o <mode>                Output mode: grid, semantic, hybrid, json
+  --output, -o <mode>                Output mode: compact-hybrid (default), grid, semantic, hybrid, json
+  --compact-grid / --no-compact-grid Collapse empty gutters and blank rows (default: on)
+  --gutter <number>                  Width of a collapsed gutter in columns (default: 2)
+  --isolate-modals / --no-isolate-modals
+                                     Render an active modal in isolation (default: on)
+  --diff                             Show only what changed since the previous snapshot
+                                     (interactive mode; the first render is always full)
   --serve, -s                        Start HTTP server
   --help, -h                         Show this help message
 
@@ -115,6 +157,7 @@ EXAMPLES:
   textweb https://example.com
   textweb --interactive https://github.com
   textweb --output semantic https://news.ycombinator.com
+  textweb --no-compact-grid https://news.ycombinator.com
   textweb --output hybrid --cols 120 https://news.ycombinator.com
   textweb --json --cols 120 https://news.ycombinator.com
   textweb --serve --port 8080
@@ -138,7 +181,9 @@ INTERACTIVE COMMANDS:
 async function render(url, options) {
   const browser = new AgentBrowser({
     cols: options.cols,
-
+    compactGrid: options.compactGrid,
+    gutterWidth: options.gutterWidth,
+    isolateModals: options.isolateModals,
     headless: true
   });
 
@@ -166,13 +211,16 @@ async function render(url, options) {
         elements: result.elements,
         meta: result.meta
       }, null, 2));
+    } else if (options.output === 'compact-hybrid') {
+      // Grid + compact ref legend in one block (the default)
+      console.log(formatSnapshotText(result, { mode: 'compact-hybrid' }));
     } else {
       console.log(result.view);
       
       // Show element references
       const elCount = Object.keys(result.elements || {}).length;
       if (elCount > 0) {
-        console.error(`\\nInteractive elements:`);
+        console.error(`\nInteractive elements:`);
         for (const [ref, element] of Object.entries(result.elements || {})) {
           console.error(`[${ref}] ${element.semantic || element.tag}: ${element.text || '(no text)'}`);
         }
@@ -191,9 +239,16 @@ async function render(url, options) {
 async function interactive(url, options) {
   const browser = new AgentBrowser({
     cols: options.cols,
-
+    compactGrid: options.compactGrid,
+    gutterWidth: options.gutterWidth,
+    isolateModals: options.isolateModals,
     headless: true
   });
+
+  // Text shown after each action. With --diff, only what changed.
+  const snapOpts = { diff: options.diff };
+  const textMode = options.output === 'grid' ? 'grid' : 'compact-hybrid';
+  const show = (res) => console.log(formatSnapshotText(res, { mode: textMode, diff: options.diff }));
 
   const rl = readline.createInterface({
     input: process.stdin,
@@ -207,16 +262,16 @@ async function interactive(url, options) {
     console.log(`Starting interactive session...`);
     if (url) {
       console.log(`Navigating to: ${url}`);
-      result = await browser.navigate(url);
-      console.log(result.view);
-      console.log(`\\nElements: ${Object.keys(result.elements || {}).length} interactive elements found`);
+      result = await browser.navigate(url, snapOpts);
+      show(result);
+      console.log(`\nElements: ${Object.keys(result.elements || {}).length} interactive elements found`);
     }
     
-    console.log(`\\nType 'help' for commands, 'quit' to exit`);
+    console.log(`\nType 'help' for commands, 'quit' to exit`);
     rl.prompt();
 
     rl.on('line', async (input) => {
-      const parts = input.trim().split(/\\s+/);
+      const parts = input.trim().split(/\s+/);
       const command = parts[0].toLowerCase();
       
       try {
@@ -245,8 +300,8 @@ Interactive Commands:
               console.log('Usage: click <ref>');
             } else {
               const ref = parseInt(parts[1]);
-              result = await browser.click(ref);
-              console.log(result.view);
+              result = await browser.click(ref, snapOpts);
+              show(result);
             }
             break;
             
@@ -256,8 +311,8 @@ Interactive Commands:
             } else {
               const ref = parseInt(parts[1]);
               const text = parts.slice(2).join(' ');
-              result = await browser.type(ref, text);
-              console.log(result.view);
+              result = await browser.type(ref, text, snapOpts);
+              show(result);
             }
             break;
             
@@ -267,8 +322,8 @@ Interactive Commands:
             } else {
               const ref = parseInt(parts[1]);
               const files = parts.slice(2);
-              result = await browser.upload(ref, files);
-              console.log(result.view);
+              result = await browser.upload(ref, files, snapOpts);
+              show(result);
             }
             break;
 
@@ -278,8 +333,8 @@ Interactive Commands:
             } else {
               const direction = parts[1];
               const amount = parseInt(parts[2]) || 5;
-              result = await browser.scroll(direction, amount);
-              console.log(result.view);
+              result = await browser.scroll(direction, amount, snapOpts);
+              show(result);
             }
             break;
             
@@ -289,14 +344,14 @@ Interactive Commands:
             } else {
               const ref = parseInt(parts[1]);
               const value = parts.slice(2).join(' ');
-              result = await browser.select(ref, value);
-              console.log(result.view);
+              result = await browser.select(ref, value, snapOpts);
+              show(result);
             }
             break;
             
           case 'snapshot':
-            result = await browser.snapshot();
-            console.log(result.view);
+            result = await browser.snapshot(snapOpts);
+            show(result);
             break;
             
           case 'query':
@@ -332,8 +387,8 @@ Interactive Commands:
             } else {
               const newUrl = parts[1];
               console.log(`Navigating to: ${newUrl}`);
-              result = await browser.navigate(newUrl);
-              console.log(result.view);
+              result = await browser.navigate(newUrl, snapOpts);
+              show(result);
             }
             break;
             
@@ -384,7 +439,7 @@ Interactive Commands:
     });
 
     rl.on('close', async () => {
-      console.log('\\nClosing browser...');
+      console.log('\nClosing browser...');
       await browser.close();
       process.exit(0);
     });
@@ -402,18 +457,19 @@ async function serve(options) {
   
   const server = createServer({
     cols: options.cols,
-
+    compactGrid: options.compactGrid,
+    gutterWidth: options.gutterWidth,
+    isolateModals: options.isolateModals,
   });
   
   server.listen(options.port, () => {
     console.log(`TextWeb server running at http://localhost:${options.port}`);
-    console.log(`\\nAPI Endpoints:`);
+    console.log(`\nAPI Endpoints:`);
     console.log(`  POST /navigate   - Navigate to URL`);
     console.log(`  POST /click      - Click element`);
     console.log(`  POST /type       - Type text`);
     console.log(`  POST /scroll     - Scroll page`);
     console.log(`  POST /select     - Select dropdown option`);
-    console.log(`  POST /integrations/:action - Runtime integration hook actions`);
     console.log(`  GET  /snapshot   - Get current state`);
     console.log(`  GET  /health     - Health check`);
   });
@@ -450,12 +506,12 @@ async function main() {
 
 // Handle graceful shutdown
 process.on('SIGINT', () => {
-  console.log('\\nShutting down...');
+  console.log('\nShutting down...');
   process.exit(0);
 });
 
 process.on('SIGTERM', () => {
-  console.log('\\nShutting down...');
+  console.log('\nShutting down...');
   process.exit(0);
 });
 

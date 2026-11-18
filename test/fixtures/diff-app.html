@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Diff App Fixture</title>
+  <style>
+    body { font: 16px/24px sans-serif; margin: 0; padding: 24px; }
+    p.static { margin: 0; }
+  </style>
+</head>
+<body>
+  <h1>Diff App</h1>
+  <button id="add" type="button">Add item</button>
+  <button id="remove" type="button">Remove last</button>
+  <input id="name" type="text" placeholder="Your name">
+  <p id="status">Items: 0</p>
+  <ul id="list"></ul>
+
+  <!-- Plenty of unchanging rows so a one-item change is a small fraction of the page. -->
+  <p class="static">Static line 01 — nothing here ever changes.</p>
+  <p class="static">Static line 02 — nothing here ever changes.</p>
+  <p class="static">Static line 03 — nothing here ever changes.</p>
+  <p class="static">Static line 04 — nothing here ever changes.</p>
+  <p class="static">Static line 05 — nothing here ever changes.</p>
+  <p class="static">Static line 06 — nothing here ever changes.</p>
+  <p class="static">Static line 07 — nothing here ever changes.</p>
+  <p class="static">Static line 08 — nothing here ever changes.</p>
+  <p class="static">Static line 09 — nothing here ever changes.</p>
+  <p class="static">Static line 10 — nothing here ever changes.</p>
+  <p class="static">Static line 11 — nothing here ever changes.</p>
+  <p class="static">Static line 12 — nothing here ever changes.</p>
+  <p class="static">Static line 13 — nothing here ever changes.</p>
+  <p class="static">Static line 14 — nothing here ever changes.</p>
+  <p class="static">Static line 15 — nothing here ever changes.</p>
+  <p class="static">Static line 16 — nothing here ever changes.</p>
+  <p class="static">Static line 17 — nothing here ever changes.</p>
+  <p class="static">Static line 18 — nothing here ever changes.</p>
+  <p class="static">Static line 19 — nothing here ever changes.</p>
+  <p class="static">Static line 20 — nothing here ever changes.</p>
+
+  <script>
+    let n = 0;
+    const list = document.getElementById('list');
+    const status = document.getElementById('status');
+    document.getElementById('add').addEventListener('click', () => {
+      n += 1;
+      const li = document.createElement('li');
+      li.innerHTML = '<a href="#i' + n + '">Item ' + n + '</a>';
+      list.appendChild(li);
+      status.textContent = 'Items: ' + n;
+    });
+    document.getElementById('remove').addEventListener('click', () => {
+      if (!list.lastElementChild) return;
+      list.removeChild(list.lastElementChild);
+      n -= 1;
+      status.textContent = 'Items: ' + n;
+    });
+  </script>
+</body>
+</html>

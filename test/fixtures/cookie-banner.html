@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Cookie Banner Fixture</title>
+  <style>
+    body { font: 16px/24px sans-serif; margin: 0; padding: 24px; }
+    /* A fixed bottom banner: NOT a modal (small, no dialog semantics) but it
+       paints over whatever sits underneath it. */
+    #banner { position: fixed; left: 0; right: 0; bottom: 0; height: 120px; z-index: 1000;
+              background: #222; color: #fff; padding: 16px 24px; box-sizing: border-box; }
+    #banner button { margin-right: 8px; }
+    /* Sits in the strip the banner covers (viewport is 800px tall). */
+    #hidden-link { position: absolute; left: 24px; top: 740px; }
+  </style>
+</head>
+<body>
+  <h1>Shop</h1>
+  <a href="/visible">Visible link</a>
+  <a id="hidden-link" href="/covered">Covered link</a>
+
+  <div id="banner">
+    <p>We use cookies to improve your experience.</p>
+    <button id="accept" type="button">Accept</button>
+    <button id="reject" type="button">Reject</button>
+  </div>
+</body>
+</html>

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Custom Modal Fixture</title>
+  <style>
+    body { font: 16px/24px sans-serif; margin: 0; padding: 24px; }
+    /* A div-built modal: no <dialog>, no aria-modal. Detected heuristically —
+       fixed, high z-index, covers most of the viewport, has real content. */
+    #overlay { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,.5); }
+    #box { position: absolute; left: 340px; top: 200px; width: 600px; background: #fff; padding: 24px; }
+    #box h3 { margin: 0 0 8px; }
+  </style>
+</head>
+<body>
+  <h1>Landing</h1>
+  <a href="/under">Link under the overlay</a>
+
+  <div id="overlay">
+    <div id="box">
+      <h3>Subscribe to our newsletter</h3>
+      <button id="no-thanks" type="button">No thanks</button>
+    </div>
+  </div>
+</body>
+</html>

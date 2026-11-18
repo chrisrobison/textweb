@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Modal Fixture</title>
+  <style>
+    body { font: 16px/24px sans-serif; margin: 0; padding: 24px; }
+    dialog { width: 360px; padding: 16px; }
+    dialog h2 { margin: 0 0 8px; font-size: 20px; }
+  </style>
+</head>
+<body>
+  <h1>Main page</h1>
+  <p>Background content that must not be clickable while the dialog is open.</p>
+  <a href="/bg-a">Background link A</a><br>
+  <a href="/bg-b">Background link B</a><br>
+  <input id="bg-input" type="text" placeholder="Background field">
+
+  <!-- Opened as a true modal (top layer + inert background) on load. -->
+  <dialog id="dlg" aria-label="Confirm delete">
+    <h2>Confirm delete</h2>
+    <p>This cannot be undone.</p>
+    <button id="cancel" type="button">Cancel</button>
+    <button id="delete" type="button">Delete</button>
+  </dialog>
+
+  <script>
+    const dlg = document.getElementById('dlg');
+    dlg.showModal();
+    document.getElementById('cancel').addEventListener('click', () => dlg.close());
+    document.getElementById('delete').addEventListener('click', () => dlg.close());
+  </script>
+</body>
+</html>

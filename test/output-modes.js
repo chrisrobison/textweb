@@ -44,7 +44,8 @@ function withArgv(argv, fn) {
 function testParseArgsDefaults() {
   console.log('\n[parse] defaults');
   const options = withArgv(['node', 'cli.js', FORM_URL], () => parseArgs());
-  assert(options.output === 'grid', 'default output mode is grid');
+  assert(options.output === 'compact-hybrid', 'default output mode is compact-hybrid');
+  assert(options.compactGrid === true && options.isolateModals === true && options.diff === false, 'compactGrid/isolateModals default on, diff off');
   assert(options.json === false, 'default json flag is false');
 }
 
@@ -54,14 +55,31 @@ function testParseArgsOutputSemantic() {
   assert(options.output === 'semantic', 'parses --output semantic');
 }
 
-function testDefaultEqualsGridOutput() {
-  console.log('\n[cli] default output equals --output grid');
+function testDefaultOutputModes() {
+  console.log('\n[cli] default output equals --output compact-hybrid; grid stays available');
   const base = runCli([FORM_URL]);
-  const explicitGrid = runCli(['--output', 'grid', FORM_URL]);
+  const hybrid = runCli(['--output', 'compact-hybrid', FORM_URL]);
+  const grid = runCli(['--output', 'grid', FORM_URL]);
 
   assert(base.status === 0, 'default render exits 0');
-  assert(explicitGrid.status === 0, '--output grid render exits 0');
-  assert(base.stdout === explicitGrid.stdout, 'default stdout matches --output grid stdout');
+  assert(hybrid.status === 0, '--output compact-hybrid render exits 0');
+  assert(grid.status === 0, '--output grid render exits 0');
+  assert(base.stdout === hybrid.stdout, 'default stdout matches --output compact-hybrid stdout');
+  assert(base.stdout !== grid.stdout, 'default is no longer the bare grid');
+  assert(base.stdout.startsWith(grid.stdout.trimEnd()), 'compact-hybrid is the grid with a legend appended');
+}
+
+function testFlagParsing() {
+  console.log('\n[parse] layout / modal / diff flags');
+  const p = (...a) => withArgv(['node', 'cli.js', ...a, FORM_URL], () => parseArgs());
+  assert(p('--no-compact-grid').compactGrid === false, '--no-compact-grid');
+  assert(p('--no-compact-grid', '--compact-grid').compactGrid === true, '--compact-grid re-enables');
+  assert(p('--gutter', '5').gutterWidth === 5, '--gutter 5');
+  assert(p('--no-isolate-modals').isolateModals === false, '--no-isolate-modals');
+  assert(p('--diff').diff === true, '--diff');
+  assert(p('--output', 'compact').output === 'compact-hybrid', '--output compact is an alias');
+  assert(p('--output', 'hybrid').output === 'hybrid', 'legacy JSON --output hybrid is untouched');
+  assert(p('--gutter', 'x').error !== undefined, 'a bad --gutter is an error');
 }
 
 function testSemanticOutputJson() {
@@ -90,7 +108,8 @@ function run() {
 
   testParseArgsDefaults();
   testParseArgsOutputSemantic();
-  testDefaultEqualsGridOutput();
+  testFlagParsing();
+  testDefaultOutputModes();
   testSemanticOutputJson();
 
   console.log(`\nResults: ${passed} passed, ${failed} failed`);

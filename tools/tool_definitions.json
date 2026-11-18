@@ -25,6 +25,26 @@
             "retry_delay_ms": {
               "type": "integer",
               "description": "Delay between retries in ms"
+            },
+            "output": {
+              "type": "string",
+              "enum": [
+                "compact-hybrid",
+                "grid"
+              ],
+              "description": "compact-hybrid (default): whitespace-collapsed grid plus a compact [ref] legend (href, aria-label, placeholder, value, role, state). grid: the bare grid."
+            },
+            "compact_grid": {
+              "type": "boolean",
+              "description": "Collapse empty gutters and blank rows (default true). false = strict proportional layout."
+            },
+            "isolate_modals": {
+              "type": "boolean",
+              "description": "Render an active modal in isolation and suppress refs on the occluded background (default true)."
+            },
+            "diff": {
+              "type": "boolean",
+              "description": "Return only what changed since the previous snapshot of this session (falls back to a full snapshot on navigation or large changes). Refs stay stable between diffed snapshots."
             }
           },
           "required": [
@@ -56,6 +76,26 @@
             "retry_delay_ms": {
               "type": "integer",
               "description": "Delay between retries in ms"
+            },
+            "output": {
+              "type": "string",
+              "enum": [
+                "compact-hybrid",
+                "grid"
+              ],
+              "description": "compact-hybrid (default): whitespace-collapsed grid plus a compact [ref] legend (href, aria-label, placeholder, value, role, state). grid: the bare grid."
+            },
+            "compact_grid": {
+              "type": "boolean",
+              "description": "Collapse empty gutters and blank rows (default true). false = strict proportional layout."
+            },
+            "isolate_modals": {
+              "type": "boolean",
+              "description": "Render an active modal in isolation and suppress refs on the occluded background (default true)."
+            },
+            "diff": {
+              "type": "boolean",
+              "description": "Return only what changed since the previous snapshot of this session (falls back to a full snapshot on navigation or large changes). Refs stay stable between diffed snapshots."
             }
           },
           "required": [
@@ -91,6 +131,26 @@
             "retry_delay_ms": {
               "type": "integer",
               "description": "Delay between retries in ms"
+            },
+            "output": {
+              "type": "string",
+              "enum": [
+                "compact-hybrid",
+                "grid"
+              ],
+              "description": "compact-hybrid (default): whitespace-collapsed grid plus a compact [ref] legend (href, aria-label, placeholder, value, role, state). grid: the bare grid."
+            },
+            "compact_grid": {
+              "type": "boolean",
+              "description": "Collapse empty gutters and blank rows (default true). false = strict proportional layout."
+            },
+            "isolate_modals": {
+              "type": "boolean",
+              "description": "Render an active modal in isolation and suppress refs on the occluded background (default true)."
+            },
+            "diff": {
+              "type": "boolean",
+              "description": "Return only what changed since the previous snapshot of this session (falls back to a full snapshot on navigation or large changes). Refs stay stable between diffed snapshots."
             }
           },
           "required": [
@@ -127,6 +187,26 @@
             "retry_delay_ms": {
               "type": "integer",
               "description": "Delay between retries in ms"
+            },
+            "output": {
+              "type": "string",
+              "enum": [
+                "compact-hybrid",
+                "grid"
+              ],
+              "description": "compact-hybrid (default): whitespace-collapsed grid plus a compact [ref] legend (href, aria-label, placeholder, value, role, state). grid: the bare grid."
+            },
+            "compact_grid": {
+              "type": "boolean",
+              "description": "Collapse empty gutters and blank rows (default true). false = strict proportional layout."
+            },
+            "isolate_modals": {
+              "type": "boolean",
+              "description": "Render an active modal in isolation and suppress refs on the occluded background (default true)."
+            },
+            "diff": {
+              "type": "boolean",
+              "description": "Return only what changed since the previous snapshot of this session (falls back to a full snapshot on navigation or large changes). Refs stay stable between diffed snapshots."
             }
           },
           "required": [
@@ -163,6 +243,26 @@
             "retry_delay_ms": {
               "type": "integer",
               "description": "Delay between retries in ms"
+            },
+            "output": {
+              "type": "string",
+              "enum": [
+                "compact-hybrid",
+                "grid"
+              ],
+              "description": "compact-hybrid (default): whitespace-collapsed grid plus a compact [ref] legend (href, aria-label, placeholder, value, role, state). grid: the bare grid."
+            },
+            "compact_grid": {
+              "type": "boolean",
+              "description": "Collapse empty gutters and blank rows (default true). false = strict proportional layout."
+            },
+            "isolate_modals": {
+              "type": "boolean",
+              "description": "Render an active modal in isolation and suppress refs on the occluded background (default true)."
+            },
+            "diff": {
+              "type": "boolean",
+              "description": "Return only what changed since the previous snapshot of this session (falls back to a full snapshot on navigation or large changes). Refs stay stable between diffed snapshots."
             }
           },
           "required": [
@@ -195,6 +295,26 @@
             "retry_delay_ms": {
               "type": "integer",
               "description": "Delay between retries in ms"
+            },
+            "output": {
+              "type": "string",
+              "enum": [
+                "compact-hybrid",
+                "grid"
+              ],
+              "description": "compact-hybrid (default): whitespace-collapsed grid plus a compact [ref] legend (href, aria-label, placeholder, value, role, state). grid: the bare grid."
+            },
+            "compact_grid": {
+              "type": "boolean",
+              "description": "Collapse empty gutters and blank rows (default true). false = strict proportional layout."
+            },
+            "isolate_modals": {
+              "type": "boolean",
+              "description": "Render an active modal in isolation and suppress refs on the occluded background (default true)."
+            },
+            "diff": {
+              "type": "boolean",
+              "description": "Return only what changed since the previous snapshot of this session (falls back to a full snapshot on navigation or large changes). Refs stay stable between diffed snapshots."
             }
           },
           "required": [
@@ -228,6 +348,26 @@
             "session_id": {
               "type": "string",
               "description": "Optional session id (default: default)"
+            },
+            "output": {
+              "type": "string",
+              "enum": [
+                "compact-hybrid",
+                "grid"
+              ],
+              "description": "compact-hybrid (default): whitespace-collapsed grid plus a compact [ref] legend (href, aria-label, placeholder, value, role, state). grid: the bare grid."
+            },
+            "compact_grid": {
+              "type": "boolean",
+              "description": "Collapse empty gutters and blank rows (default true). false = strict proportional layout."
+            },
+            "isolate_modals": {
+              "type": "boolean",
+              "description": "Render an active modal in isolation and suppress refs on the occluded background (default true)."
+            },
+            "diff": {
+              "type": "boolean",
+              "description": "Return only what changed since the previous snapshot of this session (falls back to a full snapshot on navigation or large changes). Refs stay stable between diffed snapshots."
             }
           },
           "required": [
@@ -247,6 +387,26 @@
             "session_id": {
               "type": "string",
               "description": "Optional session id (default: default)"
+            },
+            "output": {
+              "type": "string",
+              "enum": [
+                "compact-hybrid",
+                "grid"
+              ],
+              "description": "compact-hybrid (default): whitespace-collapsed grid plus a compact [ref] legend (href, aria-label, placeholder, value, role, state). grid: the bare grid."
+            },
+            "compact_grid": {
+              "type": "boolean",
+              "description": "Collapse empty gutters and blank rows (default true). false = strict proportional layout."
+            },
+            "isolate_modals": {
+              "type": "boolean",
+              "description": "Render an active modal in isolation and suppress refs on the occluded background (default true)."
+            },
+            "diff": {
+              "type": "boolean",
+              "description": "Return only what changed since the previous snapshot of this session (falls back to a full snapshot on navigation or large changes). Refs stay stable between diffed snapshots."
             }
           }
         }
@@ -347,6 +507,26 @@
             "poll_ms": {
               "type": "integer",
               "description": "Polling interval for text/url waits"
+            },
+            "output": {
+              "type": "string",
+              "enum": [
+                "compact-hybrid",
+                "grid"
+              ],
+              "description": "compact-hybrid (default): whitespace-collapsed grid plus a compact [ref] legend (href, aria-label, placeholder, value, role, state). grid: the bare grid."
+            },
+            "compact_grid": {
+              "type": "boolean",
+              "description": "Collapse empty gutters and blank rows (default true). false = strict proportional layout."
+            },
+            "isolate_modals": {
+              "type": "boolean",
+              "description": "Render an active modal in isolation and suppress refs on the occluded background (default true)."
+            },
+            "diff": {
+              "type": "boolean",
+              "description": "Return only what changed since the previous snapshot of this session (falls back to a full snapshot on navigation or large changes). Refs stay stable between diffed snapshots."
             }
           }
         }

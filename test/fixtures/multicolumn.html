@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Multicolumn Fixture</title>
+  <style>
+    /* Widescreen layout: centred 1100px column with wide gutters between three
+       columns — exactly what linear pixel->char projection renders badly. */
+    body { font: 16px/24px sans-serif; margin: 0; }
+    .wrap { width: 1100px; margin: 0 auto; padding: 16px 0; }
+    nav { display: flex; justify-content: space-between; }
+    .cols { display: grid; grid-template-columns: 200px 200px 200px; column-gap: 250px; margin-top: 64px; }
+    h2 { margin: 0 0 8px; font-size: 20px; }
+    .cols a { display: block; }
+    .center { text-align: center; margin-top: 64px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a href="/home">Home</a>
+      <a href="/pricing">Pricing</a>
+      <a href="/signin">Sign in</a>
+    </nav>
+
+    <div class="cols">
+      <div>
+        <h2>Products</h2>
+        <a href="/alpha">Alpha</a>
+        <a href="/beta">Beta</a>
+        <a href="/docs">Documentation overview and getting started</a>
+      </div>
+      <div>
+        <h2>Company</h2>
+        <a href="/about">About us</a>
+        <a href="/careers">Careers</a>
+      </div>
+      <div>
+        <h2>Support</h2>
+        <a href="/help">Help center</a>
+        <a href="/contact">Contact</a>
+      </div>
+    </div>
+
+    <p class="center">Footer: all rights reserved</p>
+  </div>
+</body>
+</html>

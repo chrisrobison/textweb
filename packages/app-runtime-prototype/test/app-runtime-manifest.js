@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
-const { validateAppManifest, APP_MANIFEST_VERSION } = require('../src/app-runtime/manifest');
-const { PAN_TOPICS, topicForLifecycleEvent, isKnownTopic } = require('../src/app-runtime/topics');
+const { validateAppManifest, APP_MANIFEST_VERSION } = require('../src/manifest');
+const { PAN_TOPICS, topicForLifecycleEvent, isKnownTopic } = require('../src/topics');
 
 let passed = 0;
 let failed = 0;

@@ -20,7 +20,7 @@
     }
   ],
   "integrations": {
-    "serverBaseUrl": "http://localhost:3000/integrations",
+    "serverBaseUrl": "http://localhost:3100/integrations",
     "allowedActions": [
       "sync_saved_form",
       "save_manifest",

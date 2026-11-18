@@ -4,10 +4,8 @@
 
 const http = require('http');
 const url = require('url');
-const path = require('path');
-const fs = require('fs/promises');
 const { AgentBrowser } = require('./browser');
-const { assertValidAppManifest } = require('./app-runtime/manifest');
+const { buildSnapshotPayload } = require('./output');
 
 class TextWebServer {
   constructor(options = {}) {
@@ -15,7 +13,8 @@ class TextWebServer {
       cols: options.cols || 100,
       // rows is deprecated — height is dynamic
       timeout: options.timeout || 30000,
-      appRuntimeDir: options.appRuntimeDir || path.join(process.cwd(), 'canvas', 'app-runtime'),
+      compactGrid: options.compactGrid !== false,
+      isolateModals: options.isolateModals !== false,
       ...options
     };
     
@@ -37,6 +36,9 @@ class TextWebServer {
     if (!this.browser) {
       this.browser = new AgentBrowser({
         cols: this.options.cols,
+        compactGrid: this.options.compactGrid,
+        gutterWidth: this.options.gutterWidth,
+        isolateModals: this.options.isolateModals,
         headless: true,
         timeout: this.options.timeout
       });
@@ -52,6 +54,25 @@ class TextWebServer {
       await this.browser.close();
       this.browser = null;
     }
+  }
+
+  /**
+   * Per-request render options. Accepted as top-level body fields or inside
+   * body.options (compactGrid, gutterWidth, isolateModals, diff); for GET
+   * requests, as query-string values ("true"/"false").
+   */
+  snapshotOptions(source = {}) {
+    const merged = { ...(source.options || {}), ...source };
+    const bool = (v) => (v === undefined ? undefined : v === true || v === 'true' || v === '1');
+    const out = {
+      diff: bool(merged.diff) === true,
+      compactGrid: bool(merged.compactGrid),
+      isolateModals: bool(merged.isolateModals),
+    };
+    if (merged.gutterWidth !== undefined && Number.isFinite(Number(merged.gutterWidth))) {
+      out.gutterWidth = Number(merged.gutterWidth);
+    }
+    return out;
   }
 
   /**
@@ -122,6 +143,7 @@ class TextWebServer {
   async handleRequest(req, res) {
     const { pathname, query } = url.parse(req.url, true);
     const method = req.method;
+    req.parsedQuery = query || {};
 
     // Handle CORS preflight
     if (method === 'OPTIONS') {
@@ -129,18 +151,6 @@ class TextWebServer {
     }
 
     try {
-      if (method === 'GET' && this.isAppRuntimePath(pathname)) {
-        return await this.handleAppRuntimeStatic(req, res, pathname);
-      }
-
-      if (pathname.startsWith('/integrations/')) {
-        if (method === 'POST') {
-          const action = decodeURIComponent(pathname.replace('/integrations/', '') || '');
-          return await this.handleIntegrationAction(req, res, action);
-        }
-        return this.sendError(res, `Method ${method} not allowed for ${pathname}`, 405);
-      }
-
       switch (pathname) {
         case '/health':
           return this.handleHealth(req, res);
@@ -241,20 +251,19 @@ class TextWebServer {
    */
   async handleNavigate(req, res) {
     const body = await this.parseBody(req);
+    const snap = this.snapshotOptions(body);
     
     if (!body.url) {
       return this.sendError(res, 'URL is required');
     }
     
     await this.initBrowser();
-    const result = await this.browser.navigate(body.url, body.options);
+    const result = await this.browser.navigate(body.url, { ...(body.options || {}), ...snap });
     
     this.sendJSON(res, {
       success: true,
       url: body.url,
-      view: result.view,
-      elements: result.elements,
-      meta: result.meta
+      ...buildSnapshotPayload(result, { diff: snap.diff })
     });
   }
 
@@ -263,6 +272,7 @@ class TextWebServer {
    */
   async handleClick(req, res) {
     const body = await this.parseBody(req);
+    const snap = this.snapshotOptions(body);
     
     if (typeof body.ref !== 'number') {
       return this.sendError(res, 'Element reference (ref) is required');
@@ -272,15 +282,13 @@ class TextWebServer {
       return this.sendError(res, 'Browser not initialized. Navigate to a page first.');
     }
     
-    const result = await this.browser.click(body.ref, body.options);
+    const result = await this.browser.click(body.ref, { ...(body.options || {}), ...snap });
     
     this.sendJSON(res, {
       success: true,
       action: 'click',
       ref: body.ref,
-      view: result.view,
-      elements: result.elements,
-      meta: result.meta
+      ...buildSnapshotPayload(result, { diff: snap.diff })
     });
   }
 
@@ -289,6 +297,7 @@ class TextWebServer {
    */
   async handleType(req, res) {
     const body = await this.parseBody(req);
+    const snap = this.snapshotOptions(body);
     
     if (typeof body.ref !== 'number') {
       return this.sendError(res, 'Element reference (ref) is required');
@@ -302,16 +311,14 @@ class TextWebServer {
       return this.sendError(res, 'Browser not initialized. Navigate to a page first.');
     }
     
-    const result = await this.browser.type(body.ref, body.text, body.options);
+    const result = await this.browser.type(body.ref, body.text, { ...(body.options || {}), ...snap });
     
     this.sendJSON(res, {
       success: true,
       action: 'type',
       ref: body.ref,
       text: body.text,
-      view: result.view,
-      elements: result.elements,
-      meta: result.meta
+      ...buildSnapshotPayload(result, { diff: snap.diff })
     });
   }
 
@@ -320,6 +327,7 @@ class TextWebServer {
    */
   async handleScroll(req, res) {
     const body = await this.parseBody(req);
+    const snap = this.snapshotOptions(body);
     
     const direction = body.direction || 'down';
     const amount = body.amount || 5;
@@ -328,16 +336,14 @@ class TextWebServer {
       return this.sendError(res, 'Browser not initialized. Navigate to a page first.');
     }
     
-    const result = await this.browser.scroll(direction, amount);
+    const result = await this.browser.scroll(direction, amount, snap);
     
     this.sendJSON(res, {
       success: true,
       action: 'scroll',
       direction,
       amount,
-      view: result.view,
-      elements: result.elements,
-      meta: result.meta
+      ...buildSnapshotPayload(result, { diff: snap.diff })
     });
   }
 
@@ -346,6 +352,7 @@ class TextWebServer {
    */
   async handleSelect(req, res) {
     const body = await this.parseBody(req);
+    const snap = this.snapshotOptions(body);
     
     if (typeof body.ref !== 'number') {
       return this.sendError(res, 'Element reference (ref) is required');
@@ -359,21 +366,20 @@ class TextWebServer {
       return this.sendError(res, 'Browser not initialized. Navigate to a page first.');
     }
     
-    const result = await this.browser.select(body.ref, body.value);
+    const result = await this.browser.select(body.ref, body.value, snap);
     
     this.sendJSON(res, {
       success: true,
       action: 'select',
       ref: body.ref,
       value: body.value,
-      view: result.view,
-      elements: result.elements,
-      meta: result.meta
+      ...buildSnapshotPayload(result, { diff: snap.diff })
     });
   }
 
   async handleUpload(req, res) {
     const body = await this.parseBody(req);
+    const snap = this.snapshotOptions(body);
     
     if (typeof body.ref !== 'number') {
       return this.sendError(res, 'Element reference (ref) is required');
@@ -386,15 +392,13 @@ class TextWebServer {
       return this.sendError(res, 'Browser not initialized. Navigate to a page first.');
     }
     
-    const result = await this.browser.upload(body.ref, filePaths);
+    const result = await this.browser.upload(body.ref, filePaths, snap);
     
     this.sendJSON(res, {
       success: true,
       action: 'upload',
       ref: body.ref,
-      view: result.view,
-      elements: result.elements,
-      meta: result.meta
+      ...buildSnapshotPayload(result, { diff: snap.diff })
     });
   }
 
@@ -406,15 +410,14 @@ class TextWebServer {
       return this.sendError(res, 'Browser not initialized. Navigate to a page first.');
     }
     
-    const result = await this.browser.snapshot();
+    const snap = this.snapshotOptions(req.parsedQuery);
+    const result = await this.browser.snapshot(snap);
     
     this.sendJSON(res, {
       success: true,
       action: 'snapshot',
       url: this.browser.getCurrentUrl(),
-      view: result.view,
-      elements: result.elements,
-      meta: result.meta
+      ...buildSnapshotPayload(result, { diff: snap.diff })
     });
   }
 
@@ -485,198 +488,6 @@ class TextWebServer {
       'Access-Control-Allow-Origin': '*'
     });
     res.end(screenshot);
-  }
-
-  isAppRuntimePath(pathname) {
-    return pathname === '/' || pathname === '/app-runtime' || pathname.startsWith('/app-runtime/');
-  }
-
-  contentTypeFor(filePath) {
-    const ext = path.extname(filePath).toLowerCase();
-    if (ext === '.html') return 'text/html; charset=utf-8';
-    if (ext === '.js' || ext === '.mjs') return 'application/javascript; charset=utf-8';
-    if (ext === '.json') return 'application/json; charset=utf-8';
-    if (ext === '.css') return 'text/css; charset=utf-8';
-    if (ext === '.svg') return 'image/svg+xml';
-    return 'text/plain; charset=utf-8';
-  }
-
-  async handleAppRuntimeStatic(req, res, pathname) {
-    let relative = pathname;
-    if (relative === '/') {
-      relative = '/app-runtime/app-shell.html';
-    } else if (relative === '/app-runtime') {
-      relative = '/app-runtime/app-shell.html';
-    }
-
-    const runtimeRoot = path.resolve(this.options.appRuntimeDir);
-    const runtimeRelative = relative.replace(/^\/app-runtime\/?/, '');
-    const candidate = path.resolve(path.join(runtimeRoot, runtimeRelative));
-    if (!candidate.startsWith(runtimeRoot)) {
-      return this.sendError(res, 'Not found', 404);
-    }
-
-    try {
-      const data = await fs.readFile(candidate);
-      res.writeHead(200, {
-        'Content-Type': this.contentTypeFor(candidate),
-        'Access-Control-Allow-Origin': '*'
-      });
-      res.end(data);
-    } catch (error) {
-      if (error && error.code === 'ENOENT') {
-        return this.sendError(res, 'Not found', 404);
-      }
-      throw error;
-    }
-  }
-
-  runtimePath(...segments) {
-    return path.join(this.options.appRuntimeDir, ...segments);
-  }
-
-  sanitizeFileName(name, fallback = 'app.manifest.json') {
-    const candidate = String(name || '').trim();
-    const safe = candidate
-      .replace(/[^a-zA-Z0-9._-]/g, '-')
-      .replace(/-+/g, '-')
-      .replace(/^\.+/, '');
-    if (!safe) return fallback;
-    return safe.endsWith('.json') ? safe : `${safe}.json`;
-  }
-
-  async readJSON(filePath, defaultValue) {
-    try {
-      const raw = await fs.readFile(filePath, 'utf8');
-      return JSON.parse(raw);
-    } catch (error) {
-      if (error && error.code === 'ENOENT') {
-        return defaultValue;
-      }
-      throw error;
-    }
-  }
-
-  async writeJSON(filePath, value) {
-    await fs.mkdir(path.dirname(filePath), { recursive: true });
-    await fs.writeFile(filePath, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
-  }
-
-  findNavItemById(items, id) {
-    for (const item of items) {
-      if (item.id === id) return item;
-      if (Array.isArray(item.children)) {
-        const child = this.findNavItemById(item.children, id);
-        if (child) return child;
-      }
-    }
-    return null;
-  }
-
-  async handleIntegrationAction(req, res, action) {
-    const body = await this.parseBody(req);
-    const handlers = {
-      sync_saved_form: this.handleIntegrationSyncSavedForm.bind(this),
-      save_manifest: this.handleIntegrationSaveManifest.bind(this),
-      upsert_nav_item: this.handleIntegrationUpsertNavItem.bind(this),
-      runtime_state: this.handleIntegrationRuntimeState.bind(this)
-    };
-
-    const handler = handlers[action];
-    if (!handler) {
-      return this.sendError(res, `Unknown integration action: ${action}`, 404);
-    }
-
-    const result = await handler(body);
-    this.sendJSON(res, {
-      success: true,
-      action,
-      result
-    });
-  }
-
-  async handleIntegrationSyncSavedForm(body) {
-    const componentId = String(body.componentId || '').trim();
-    if (!componentId) {
-      throw new Error('componentId is required');
-    }
-    if (!Array.isArray(body.schema)) {
-      throw new Error('schema must be an array');
-    }
-
-    const targetPath = this.runtimePath('generated-components.json');
-    const current = await this.readJSON(targetPath, []);
-    const next = current.filter(entry => entry.id !== componentId);
-    next.push({
-      id: componentId,
-      label: String(body.label || componentId),
-      schema: body.schema,
-      updatedAt: new Date().toISOString()
-    });
-    await this.writeJSON(targetPath, next);
-    return { saved: true, path: targetPath, total: next.length };
-  }
-
-  async handleIntegrationSaveManifest(body) {
-    const manifest = body.manifest;
-    assertValidAppManifest(manifest);
-
-    const fileName = this.sanitizeFileName(body.fileName, `${manifest.app.id}.json`);
-    const targetPath = this.runtimePath('manifests', fileName);
-    await this.writeJSON(targetPath, manifest);
-    return { saved: true, path: targetPath, fileName };
-  }
-
-  async handleIntegrationUpsertNavItem(body) {
-    const manifest = body.manifest;
-    const navItem = body.navItem;
-    const parentId = body.parentId ? String(body.parentId) : null;
-
-    assertValidAppManifest(manifest);
-    if (!navItem || typeof navItem !== 'object') {
-      throw new Error('navItem is required');
-    }
-    if (!navItem.id || !navItem.label || !navItem.componentId) {
-      throw new Error('navItem.id, navItem.label, and navItem.componentId are required');
-    }
-
-    const target = {
-      id: String(navItem.id),
-      label: String(navItem.label),
-      componentId: String(navItem.componentId),
-      events: navItem.events || undefined
-    };
-
-    let collection = manifest.navigation;
-    if (parentId) {
-      const parent = this.findNavItemById(manifest.navigation, parentId);
-      if (!parent) {
-        throw new Error(`parentId not found: ${parentId}`);
-      }
-      if (!Array.isArray(parent.children)) {
-        parent.children = [];
-      }
-      collection = parent.children;
-    }
-
-    const existingIndex = collection.findIndex(item => item.id === target.id);
-    if (existingIndex >= 0) {
-      collection[existingIndex] = { ...collection[existingIndex], ...target };
-    } else {
-      collection.push(target);
-    }
-
-    assertValidAppManifest(manifest);
-    return { saved: true, navItemId: target.id, parentId };
-  }
-
-  async handleIntegrationRuntimeState() {
-    const componentPath = this.runtimePath('generated-components.json');
-    const components = await this.readJSON(componentPath, []);
-    return {
-      generatedComponentsPath: componentPath,
-      generatedComponents: components
-    };
   }
 
   /**

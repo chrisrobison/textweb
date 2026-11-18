@@ -27,6 +27,19 @@ Interactive elements have reference numbers in brackets:
 | Dropdown | `[13:▼ Selected]` | `select(13, "value")` |
 | File input | `[15:📎 Choose file]` | `upload(15, "/path/to/file")` |
 | Heading | `═══ TITLE ═══` | (not interactive) |
+| Blocked control | `⟨Accept⟩` or plain text, no ref | cannot be clicked right now |
+
+## The Legend
+
+Under the grid, `--- refs ---` lists one line per `[ref]` with what the grid can't show: `href`, `aria-label`, `placeholder`, `value`, `role`, and state (`checked`, `disabled`, `required`). A bare `[12] button` means the grid already says everything. Use it to pick the right link or field when labels are similar.
+
+## Modals
+
+If a dialog is open you will see `=== ACTIVE MODAL ... ===` first. Only the refs inside it are clickable; the background below `=== BACKGROUND ===` has no refs. Close or answer the modal first.
+
+## Incremental Updates
+
+Pass `diff: true` on multi-step flows to get only what changed (`-` removed / `+` added grid lines, `+ref` / `-ref` / `~ref` for refs). Refs stay the same between diffed snapshots. A `[full snapshot: ...]` line means a diff wasn't worth it — read it as a normal page.
 
 ## Tips
 

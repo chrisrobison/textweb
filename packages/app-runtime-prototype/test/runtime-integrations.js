@@ -4,7 +4,7 @@ const http = require('http');
 const fs = require('fs/promises');
 const os = require('os');
 const path = require('path');
-const { createServer } = require('../src/server');
+const { createServer } = require('../src/integrations-server');
 
 let passed = 0;
 let failed = 0;

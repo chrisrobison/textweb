@@ -1,0 +1,13 @@
+{
+  "name": "textweb-app-runtime-prototype",
+  "version": "0.0.0",
+  "private": true,
+  "description": "EXPERIMENTAL manifest-driven app runtime shell (LARC PAN prototype). Not part of the textweb package.",
+  "license": "MIT",
+  "scripts": {
+    "start": "node src/integrations-server.js",
+    "test": "node test/app-runtime-manifest.js && node test/runtime-integrations.js",
+    "test:manifest": "node test/app-runtime-manifest.js",
+    "test:integrations": "node test/runtime-integrations.js"
+  }
+}

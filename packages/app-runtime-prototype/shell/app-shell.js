@@ -71,13 +71,13 @@ async function createPan() {
 class IntegrationBridge {
   constructor({ pan, manifest }) {
     this.pan = pan;
-    this.serverBaseUrl = manifest.integrations?.serverBaseUrl || 'http://localhost:3000/integrations';
+    this.serverBaseUrl = manifest.integrations?.serverBaseUrl || 'http://localhost:3100/integrations';
     this.allowedActions = new Set((manifest.integrations?.allowedActions || []).map(String));
     this.subscribe();
   }
 
   refreshManifest(manifest) {
-    this.serverBaseUrl = manifest.integrations?.serverBaseUrl || 'http://localhost:3000/integrations';
+    this.serverBaseUrl = manifest.integrations?.serverBaseUrl || 'http://localhost:3100/integrations';
     this.allowedActions = new Set((manifest.integrations?.allowedActions || []).map(String));
   }
 

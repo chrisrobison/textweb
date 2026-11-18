@@ -12,6 +12,7 @@
 
 const { AgentBrowser } = require('../src/browser');
 const { ensureBrowser } = require('../src/ensure-browser');
+const { formatSnapshotText } = require('../src/output');
 
 const SERVER_INFO = {
   name: 'textweb',
@@ -19,6 +20,27 @@ const SERVER_INFO = {
 };
 
 const SESSION_NOTE = 'Optional session_id to isolate state across flows. Defaults to "default".';
+
+// Render options accepted by every tool that returns a page snapshot.
+const RENDER_PROPS = {
+  output: {
+    type: 'string',
+    enum: ['compact-hybrid', 'grid'],
+    description: 'compact-hybrid (default): whitespace-collapsed grid plus a compact [ref] legend (href, aria-label, placeholder, value, role, state). grid: bare grid with the legacy element list.',
+  },
+  compact_grid: {
+    type: 'boolean',
+    description: 'Collapse empty gutters and blank rows (default: true). Set false for strict proportional layout.',
+  },
+  isolate_modals: {
+    type: 'boolean',
+    description: 'Render an active modal/dialog in isolation and suppress refs on the occluded background (default: true).',
+  },
+  diff: {
+    type: 'boolean',
+    description: 'Return only what changed since the previous snapshot of this session (contextual line diff + added/removed refs). Falls back to a full snapshot on navigation or large changes. Refs stay stable between diffed snapshots of the same page.',
+  },
+};
 
 const TOOLS = [
   {
@@ -30,6 +52,7 @@ const TOOLS = [
         url: { type: 'string', description: 'The URL to navigate to' },
         cols: { type: 'number', description: 'Grid width in characters (default: 120)' },
         session_id: { type: 'string', description: SESSION_NOTE },
+        ...RENDER_PROPS,
         retries: { type: 'number', description: 'Retry attempts for flaky transitions' },
         retry_delay_ms: { type: 'number', description: 'Delay between retries in ms' },
       },
@@ -44,6 +67,7 @@ const TOOLS = [
       properties: {
         ref: { type: 'number', description: 'Element reference number from the text grid (e.g., 3 for [3])' },
         session_id: { type: 'string', description: SESSION_NOTE },
+        ...RENDER_PROPS,
         retries: { type: 'number', description: 'Retry attempts for flaky transitions' },
         retry_delay_ms: { type: 'number', description: 'Delay between retries in ms' },
       },
@@ -59,6 +83,7 @@ const TOOLS = [
         ref: { type: 'number', description: 'Element reference number of the input field' },
         text: { type: 'string', description: 'Text to type into the field' },
         session_id: { type: 'string', description: SESSION_NOTE },
+        ...RENDER_PROPS,
         retries: { type: 'number', description: 'Retry attempts for flaky transitions' },
         retry_delay_ms: { type: 'number', description: 'Delay between retries in ms' },
       },
@@ -74,6 +99,7 @@ const TOOLS = [
         ref: { type: 'number', description: 'Element reference number of the select/dropdown' },
         value: { type: 'string', description: 'Value or visible text of the option to select' },
         session_id: { type: 'string', description: SESSION_NOTE },
+        ...RENDER_PROPS,
         retries: { type: 'number', description: 'Retry attempts for flaky transitions' },
         retry_delay_ms: { type: 'number', description: 'Delay between retries in ms' },
       },
@@ -89,6 +115,7 @@ const TOOLS = [
         direction: { type: 'string', enum: ['up', 'down', 'top'], description: 'Scroll direction' },
         amount: { type: 'number', description: 'Number of pages to scroll (default: 1)' },
         session_id: { type: 'string', description: SESSION_NOTE },
+        ...RENDER_PROPS,
       },
       required: ['direction'],
     },
@@ -100,6 +127,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         session_id: { type: 'string', description: SESSION_NOTE },
+        ...RENDER_PROPS,
       },
     },
   },
@@ -111,6 +139,7 @@ const TOOLS = [
       properties: {
         key: { type: 'string', description: 'Key to press (e.g., "Enter", "Tab", "Escape", "ArrowDown")' },
         session_id: { type: 'string', description: SESSION_NOTE },
+        ...RENDER_PROPS,
         retries: { type: 'number', description: 'Retry attempts for flaky transitions' },
         retry_delay_ms: { type: 'number', description: 'Delay between retries in ms' },
       },
@@ -145,6 +174,7 @@ const TOOLS = [
         ref: { type: 'number', description: 'Element reference number of the file input' },
         path: { type: 'string', description: 'Absolute path to the file to upload' },
         session_id: { type: 'string', description: SESSION_NOTE },
+        ...RENDER_PROPS,
         retries: { type: 'number', description: 'Retry attempts for flaky transitions' },
         retry_delay_ms: { type: 'number', description: 'Delay between retries in ms' },
       },
@@ -191,6 +221,7 @@ const TOOLS = [
         retries: { type: 'number', description: 'Retry attempts for flaky transitions' },
         retry_delay_ms: { type: 'number', description: 'Delay between retries in ms' },
         session_id: { type: 'string', description: SESSION_NOTE },
+        ...RENDER_PROPS,
       },
     },
   },
@@ -225,7 +256,12 @@ async function getBrowser(args = {}) {
   let browser = sessions.get(sessionId);
 
   if (!browser) {
-    browser = new AgentBrowser({ cols: args.cols || 120, headless: true });
+    browser = new AgentBrowser({
+      cols: args.cols || 120,
+      compactGrid: args.compact_grid,
+      isolateModals: args.isolate_modals,
+      headless: true,
+    });
     await browser.launch();
     sessions.set(sessionId, browser);
   }
@@ -233,18 +269,29 @@ async function getBrowser(args = {}) {
   return { browser, sessionId };
 }
 
-function formatResult(result) {
-  const refs = Object.entries(result.elements || {})
-    .map(([ref, el]) => `[${ref}] ${el.semantic}: ${el.text || '(no text)'}`)
-    .join('\n');
+function formatResult(result, args = {}) {
+  const header = `URL: ${result.meta?.url || 'unknown'}\nTitle: ${result.meta?.title || 'unknown'}\nRefs: ${result.meta?.totalRefs || 0}`;
 
-  return `URL: ${result.meta?.url || 'unknown'}\nTitle: ${result.meta?.title || 'unknown'}\nRefs: ${result.meta?.totalRefs || 0}\n\n${result.view}\n\nInteractive elements:\n${refs}`;
+  // Legacy shape, opt-in with output:'grid' (and not in diff mode).
+  if (args.output === 'grid' && !args.diff) {
+    const refs = Object.entries(result.elements || {})
+      .map(([ref, el]) => `[${ref}] ${el.semantic}: ${el.text || '(no text)'}`)
+      .join('\n');
+    return `${header}\n\n${result.view}\n\nInteractive elements:\n${refs}`;
+  }
+
+  // Default: whitespace-collapsed grid + compact ref legend (or a diff).
+  return `${header}\n\n${formatSnapshotText(result, { mode: args.output || 'compact-hybrid', diff: args.diff === true })}`;
 }
 
 function retryOptions(args = {}) {
   return {
     retries: args.retries,
     retryDelayMs: args.retry_delay_ms,
+    // Snapshot options ride along: AgentBrowser passes them to snapshot().
+    diff: args.diff === true,
+    compactGrid: args.compact_grid,
+    isolateModals: args.isolate_modals,
   };
 }
 
@@ -301,35 +348,35 @@ async function executeTool(name, args = {}) {
   switch (name) {
     case 'textweb_navigate': {
       const result = await b.navigate(args.url, retryOptions(args));
-      return formatResult(result);
+      return formatResult(result, args);
     }
     case 'textweb_click': {
       const result = await b.click(args.ref, retryOptions(args));
-      return formatResult(result);
+      return formatResult(result, args);
     }
     case 'textweb_type': {
       const result = await b.type(args.ref, args.text, retryOptions(args));
-      return formatResult(result);
+      return formatResult(result, args);
     }
     case 'textweb_select': {
       const result = await b.select(args.ref, args.value, retryOptions(args));
-      return formatResult(result);
+      return formatResult(result, args);
     }
     case 'textweb_scroll': {
-      const result = await b.scroll(args.direction, args.amount || 1);
-      return formatResult(result);
+      const result = await b.scroll(args.direction, args.amount || 1, retryOptions(args));
+      return formatResult(result, args);
     }
     case 'textweb_snapshot': {
-      const result = await b.snapshot();
-      return formatResult(result);
+      const result = await b.snapshot(retryOptions(args));
+      return formatResult(result, args);
     }
     case 'textweb_press': {
       const result = await b.press(args.key, retryOptions(args));
-      return formatResult(result);
+      return formatResult(result, args);
     }
     case 'textweb_upload': {
       const result = await b.upload(args.ref, args.path, retryOptions(args));
-      return formatResult(result);
+      return formatResult(result, args);
     }
     case 'textweb_storage_save': {
       const out = await b.saveStorageState(args.path);
@@ -349,7 +396,7 @@ async function executeTool(name, args = {}) {
         state: args.state,
         ...retryOptions(args),
       });
-      return formatResult(result);
+      return formatResult(result, args);
     }
     case 'textweb_assert_field': {
       const out = await b.assertField(args.ref, args.expected, {

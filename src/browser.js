@@ -8,6 +8,9 @@ const DEFAULT_VIEWPORT = { width: 1280, height: 800 };
 const DEFAULT_USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 const { render } = require('./renderer');
+const { computeDiff, createRefAllocator, samePage } = require('./diff');
+const { formatLegend } = require('./legend');
+const { DEFAULT_GUTTER_WIDTH } = require('./grid-layout');
 
 class AgentBrowser {
   constructor(options = {}) {
@@ -19,6 +22,12 @@ class AgentBrowser {
     this.lastResult = null;
     this.headless = options.headless !== false;
     this.charH = 16; // default, updated after first render
+    // Layout/render options (each can be overridden per snapshot call)
+    this.compactGrid = options.compactGrid !== false;
+    this.gutterWidth = Number.isFinite(options.gutterWidth) ? options.gutterWidth : DEFAULT_GUTTER_WIDTH;
+    this.isolateModals = options.isolateModals !== false;
+    // Last rendered snapshot, for diff mode (one per AgentBrowser = per session)
+    this._prevSnapshot = null;
     this.defaultTimeout = options.timeout || 30000;
     this.defaultRetries = options.retries ?? 2;
     this.defaultRetryDelayMs = options.retryDelayMs ?? 250;
@@ -88,19 +97,64 @@ class AgentBrowser {
       ]);
     }, options);
 
-    return await this.snapshot();
+    return await this.snapshot(options);
   }
 
-  async snapshot() {
+  /**
+   * Render the current page.
+   *
+   * @param {object} [options]
+   * @param {boolean} [options.diff]          also compute a diff against the previous
+   *                                          snapshot of this session (result.diff). Refs are
+   *                                          kept stable across snapshots of the same page.
+   * @param {boolean} [options.compactGrid]   override the session default
+   * @param {number}  [options.gutterWidth]   override the session default
+   * @param {boolean} [options.isolateModals] override the session default
+   */
+  async snapshot(options = {}) {
     if (!this.page) throw new Error('No page open. Call navigate() first.');
+
+    const compactGrid = options.compactGrid ?? this.compactGrid;
+    const gutterWidth = options.gutterWidth ?? this.gutterWidth;
+    const isolateModals = options.isolateModals ?? this.isolateModals;
+    const wantDiff = options.diff === true;
+
+    const prev = this._prevSnapshot;
+    const urlNow = this.page.url();
+    const layoutKey = JSON.stringify([this.cols, compactGrid, gutterWidth, isolateModals, this.scrollY]);
+
+    // Same page as last time? Then keep refs stable so the diff can talk about
+    // added/removed refs. Otherwise number from zero as usual.
+    const stable = wantDiff && prev && samePage(prev.url, urlNow);
+    const refAllocator = wantDiff ? createRefAllocator(stable ? prev.elements : null) : null;
+
     this.lastResult = await render(this.page, {
       cols: this.cols,
       scrollY: this.scrollY,
+      compactGrid,
+      gutterWidth,
+      isolateModals,
+      refAllocator,
+      pageUrl: urlNow,
     });
     this.lastResult.meta.url = this.page.url();
     this.lastResult.meta.title = await this.page.title();
     // Cache measured charH for scrolling
     if (this.lastResult.meta.charH) this.charH = this.lastResult.meta.charH;
+
+    const current = {
+      url: this.lastResult.meta.url,
+      view: this.lastResult.view,
+      elements: this.lastResult.elements,
+      legend: this.lastResult.legend,
+      layoutKey,
+    };
+    if (wantDiff) {
+      this.lastResult.diff = computeDiff(prev, current, {
+        fullLength: current.view.length + formatLegend(current.legend).length,
+      });
+    }
+    this._prevSnapshot = current;
     return this.lastResult;
   }
 
@@ -110,7 +164,7 @@ class AgentBrowser {
       await this.page.click(el.selector);
       await this._settle();
     }, options);
-    return await this.snapshot();
+    return await this.snapshot(options);
   }
 
   async type(ref, text, options = {}) {
@@ -119,7 +173,7 @@ class AgentBrowser {
       await this.page.click(el.selector);
       await this.page.fill(el.selector, text);
     }, options);
-    return await this.snapshot();
+    return await this.snapshot(options);
   }
 
   /**
@@ -157,7 +211,7 @@ class AgentBrowser {
       await this.page.keyboard.press(key);
       await this._settle();
     }, options);
-    return await this.snapshot();
+    return await this.snapshot(options);
   }
 
   async upload(ref, filePaths, options = {}) {
@@ -166,7 +220,7 @@ class AgentBrowser {
     await this._withRetries(`upload ref=${ref}`, async () => {
       await this.page.setInputFiles(el.selector, paths);
     }, options);
-    return await this.snapshot();
+    return await this.snapshot(options);
   }
 
   async select(ref, value, options = {}) {
@@ -174,10 +228,10 @@ class AgentBrowser {
     await this._withRetries(`select ref=${ref}`, async () => {
       await this.page.selectOption(el.selector, value);
     }, options);
-    return await this.snapshot();
+    return await this.snapshot(options);
   }
 
-  async scroll(direction = 'down', amount = 1) {
+  async scroll(direction = 'down', amount = 1, options = {}) {
     // Scroll by roughly one "page" worth of content
     const pageH = 40 * this.charH; // ~40 lines of content
     const delta = amount * pageH;
@@ -190,7 +244,7 @@ class AgentBrowser {
     }
     await this.page.evaluate((y) => window.scrollTo(0, y), this.scrollY);
     await this.page.waitForTimeout(500);
-    return await this.snapshot();
+    return await this.snapshot(options);
   }
 
   async readRegion(r1, c1, r2, c2) {
@@ -233,6 +287,7 @@ class AgentBrowser {
     await this._createContext(path);
     this.scrollY = 0;
     this.lastResult = null;
+    this._prevSnapshot = null;
     return { loaded: true, path };
   }
 
@@ -286,7 +341,7 @@ class AgentBrowser {
     }, options);
 
     await this._settle();
-    return await this.snapshot();
+    return await this.snapshot(options);
   }
 
   /**
