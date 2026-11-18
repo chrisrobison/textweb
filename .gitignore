@@ -25,6 +25,7 @@
 # nyc test coverage
 # parcel-bundler cache (https://parceljs.org/)
 # vuepress build output
+*tmp*
 *.jpeg
 *.jpg
 *.lcov
@@ -36,6 +37,7 @@
 *.tgz
 .DS_Store
 .cache
+.claude/
 .dynamodb/
 .env
 .env.production
@@ -63,7 +65,7 @@ npm-debug.log*
 pids
 playwright-report/
 playwright/.cache/.env
-test-*.js
+# test-*.js
 test-results/
 yarn-debug.log*
 yarn-error.log*
