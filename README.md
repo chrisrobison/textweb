@@ -6,6 +6,73 @@ Instead of taking expensive screenshots and piping them through vision models, T
 
 📄 [Documentation](https://chrisrobison.github.io/textweb) · 📦 [npm](https://www.npmjs.com/package/textweb) · 🐙 [GitHub](https://github.com/chrisrobison/textweb)
 
+## Status and verification
+
+*Added during a documentation review; the sections below were written from a source review and a local test run. The rest of this README is unchanged.*
+
+- **Status:** released library (published on npm as `textweb`, version 0.2.5 in `package.json`, MIT license).
+- **Verified by source review:** the `AgentBrowser` API in `src/browser.js`, the extraction/grid code in `src/renderer.js`, the CLI (`src/cli.js`), the HTTP endpoints (`src/server.js`) and the 14 `textweb_*` tools defined in `mcp/index.js`.
+- **Verified by running (Node v22.22.0, Playwright 1.61.0, Chromium, Linux):** the seven offline test scripts and the `packages/app-runtime-prototype` tests pass (details under [Tests](#tests)), and the CLI renders local fixtures to a text grid (see [Screenshots](#screenshots)).
+- **Not verified:** the live-network test (`test/test-live.js`), the MCP server and HTTP server driven by a real client, and the size and speed figures in the comparison table and example output below (`~2-5KB`, `~500 bytes`, "Fast"). Those are README statements that have not been measured.
+
+## Screenshots
+
+TextWeb prints text, so these two images are captures of the **terminal output of a real run** of `node src/cli.js` against the fixture pages in `test/fixtures/` (served locally with `python3 -m http.server`). The text was captured from stdout and rendered verbatim into the PNG; nothing was edited.
+
+![Terminal output of a real run: textweb rendering test/fixtures/multicolumn.html as a three-column text grid with numbered link refs and a refs list](docs/screenshots/textweb-multicolumn-grid.png)
+
+![Terminal output of a real run: textweb rendering test/fixtures/modal.html, showing the active modal isolated from the inactive background content](docs/screenshots/textweb-modal-isolation.png)
+
+## Architecture
+
+`AgentBrowser` (`src/browser.js`) wraps Playwright. The CLI, HTTP server and MCP server are thin front-ends over that one class. The renderer evaluates in the page to collect element geometry and text, `src/grid-layout.js` builds the column map, `src/legend.js` emits the compact legend and `src/diff.js` diffs snapshots.
+
+```mermaid
+flowchart TD
+  A[Agent / MCP client] --> F[CLI / HTTP / MCP front-ends]
+  F --> B[AgentBrowser]
+  B --> P[Playwright Chromium]
+  P --> R[Renderer: geometry + text + interactivity]
+  R --> G[Grid layout + legend + diff]
+  G --> A
+```
+
+## Quick start (as tested)
+
+Run from a clone of this repository, using commands that were actually executed:
+
+```bash
+npm install --no-save playwright@1.61.0   # Node v22.22.0; a matching Chromium was already installed locally
+node src/cli.js http://127.0.0.1:8841/multicolumn.html   # with test/fixtures served on 127.0.0.1:8841
+```
+
+The global-install commands in the [Quick Start](#quick-start) section below (`npm install -g textweb`, `npx playwright install chromium`) were **not** run as part of this review and are untested here.
+
+## Tests
+
+`npm run test:offline` runs the seven scripts that need no network. Each script was run individually and exited 0:
+
+| Script | Result |
+|---|---|
+| `test/layout-compression.js` | 58 passed, 0 failed |
+| `test/hybrid-legend.js` | 62 passed, 0 failed |
+| `test/modal-isolation.js` | 51 passed, 0 failed |
+| `test/diff-snapshots.js` | 91 passed, 0 failed |
+| `test/output-modes.js` | 24 passed, 0 failed |
+| `test/test-form.js` | 60 passed, 0 failed |
+| `test/test-ats-e2e.js` | 9 passed, 0 failed |
+
+`packages/app-runtime-prototype` (`npm test` inside that directory, no dependencies): 11 and 12 passed, 0 failed. `npm test` at the root also runs `test/test-live.js`, which needs network access and was not run. The tests require Playwright and a Chromium install.
+
+## Limitations
+
+- Text-only output loses visual cues such as images and colour.
+- Retries use a fixed delay, not exponential backoff.
+- Requires a Playwright Chromium install.
+- The size and speed comparison table in this README is unmeasured.
+- `packages/app-runtime-prototype` is an experimental package kept isolated in this repo; it is not part of the published `textweb` package.
+- The HTTP server and MCP server drive a real browser; run them only in trusted environments.
+
 ## Why?
 
 | Approach | Size | Requires | Speed | Spatial Layout |
